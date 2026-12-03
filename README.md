@@ -1,4 +1,4 @@
-# WeRead桌面版pro byShaw
+# WeReadbyShaw
 
 微信读书网页版的桌面外壳（**非官方**）。用 Electron 打开完整网页版，去掉主页推荐流，补上几个网页版没有的小功能。
 
@@ -18,7 +18,7 @@
 
 ## 下载使用
 
-下载 `WeReadDesktopPro-Setup-x.x.x.exe`，双击按向导安装。
+从 Releases 下载 `WeReadbyShaw-Setup-x.x.x.exe`，双击按向导安装。
 
 - 首次运行会在程序目录生成 `data` 文件夹，保存登录态、缓存和读书笔记
 - 如果程序目录没有写入权限，会自动改用系统用户数据目录

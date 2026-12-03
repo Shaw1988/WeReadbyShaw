@@ -1,0 +1,480 @@
+/* ========================================================================
+   阅读增强：界面精简 + 读书笔记抽屉（三种主题）
+   仅在阅读页生效（script.js 会给 <html> 加 .wr-reading）
+   ======================================================================== */
+
+/* ---------------- 1. 顶栏：用 transform 滑出，动画更顺滑 ---------------- */
+
+html.wr-reading .readerTopBar {
+  left: 50% !important;
+  right: auto !important;
+  top: 0 !important;
+  opacity: 1 !important;
+  transform: translate(-50%, -108%) !important;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  will-change: transform;
+  pointer-events: none;
+  /* 底色透明：浮在正文上，不要那块突兀的灰蓝底 */
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+/* 顶栏内部也不要残留底色 */
+html.wr-reading .readerTopBar * {
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+
+/* 顶栏布局重排：隐藏"微信读书书城"链接，书名+加入书架右移靠近首页，
+   避免与左侧章节标题重叠 */
+html.wr-reading .readerTopBar_home {
+  display: none !important;
+}
+html.wr-reading .readerTopBar_inner {
+  justify-content: flex-end !important;
+}
+html.wr-reading .readerTopBar_left {
+  margin-left: auto !important;
+  margin-right: 24px !important;
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+}
+/* 书名过长时截断，避免挤压右侧按钮 */
+html.wr-reading .readerTopBar_title {
+  max-width: 320px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.wr-reading.wr-show-top .readerTopBar {
+  transform: translate(-50%, 0) !important;
+  pointer-events: auto;
+}
+
+/* ---------------- 2. 功能按钮列：贴左侧，transform 滑出 ---------------- */
+
+html.wr-reading .readerControls {
+  right: auto !important;
+  opacity: 1 !important;
+  pointer-events: none;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  will-change: transform;
+  /* 底色透明：浮在正文上，不要那块突兀的灰蓝底；按钮本身保持原样 */
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+html.wr-reading.wr-show-left .readerControls {
+  pointer-events: auto;
+}
+
+/* ---------------- 3. 阅读页铺满：双栏撑满 + 用纸张色去掉异色底框 ---------------- */
+
+/* 正文横向撑满窗口宽度 + 纵向撑满窗口高度（消除底部空白），防止 weread 因宽度变化退回单栏 */
+html.wr-reading .readerChapterContent {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  height: 100vh !important;
+}
+html.wr-reading .renderTargetContainer {
+  width: 100% !important;
+  left: 0 !important;
+  height: 100vh !important;
+}
+
+/* 底部翻页按钮贴近正文：缩小正文底部留白，并把按钮整体上提一点 */
+html.wr-reading {
+  --wr-reader-render-canvasBottom: 52px !important;
+}
+html.wr-reading .renderTarget_pager {
+  bottom: 14px !important;
+}
+
+/* 去掉正文卡片的外发光阴影：它会在内容区下沿投射出一道可见的暗色带，
+   看起来像底部"边框"。连伪元素一起清掉，避免 weread 用 ::after 画线。 */
+html.wr-reading .readerChapterContent,
+html.wr-reading .renderTargetContainer,
+html.wr-reading .readerChapterContent::before,
+html.wr-reading .readerChapterContent::after,
+html.wr-reading .renderTargetContainer::before,
+html.wr-reading .renderTargetContainer::after {
+  box-shadow: none !important;
+  border: none !important;
+  outline: none !important;
+}
+
+/* 外层异色底框统一成正文纸张色。
+   不覆盖 body 和 .readerChapterContent——它们的背景色由 weread 自己管理（随主题切换），
+   我们只统一 weread 不管的外层容器（#app、routerView、horizontalReader 等）。 */
+html.wr-reading #app,
+html.wr-reading .app,
+html.wr-reading .routerView,
+html.wr-reading #routerView,
+html.wr-reading [class*="horizontalReader_app_content"],
+html.wr-reading [class*="horizontalReader"],
+html.wr-reading .various_font_provider_wrapper,
+html.wr-reading .readerChapterContent_container,
+html.wr-reading .wr_canvasContainer {
+  background: var(--wr-page-bg, #eef6ee) !important;
+  background-color: var(--wr-page-bg, #eef6ee) !important;
+}
+
+/* ---------------- 4. 读书笔记抽屉 ---------------- */
+
+#wr-drawer,
+#wr-drawer * {
+  box-sizing: border-box;
+}
+
+#wr-drawer {
+  /* 纸质主题（默认） */
+  --w-bg: #f7f1e3;
+  --w-fg: #2c2723;
+  --w-sub: #9a8f7a;
+  --w-card: rgba(255, 255, 255, 0.42);
+  --w-border: rgba(150, 128, 96, 0.22);
+  --w-rule: rgba(150, 128, 96, 0.16);
+  --w-thought: #1a4fbf;
+  --w-accent: #3a7bd5;
+
+  position: fixed;
+  top: 0;
+  right: 0;
+  height: 100%;
+  width: 0;
+  z-index: 2147483647;
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+/* 护眼主题：跟正文的淡绿底一致 */
+#wr-drawer.wr-theme-eye {
+  --w-bg: #e3f0e1;
+  --w-fg: #24312a;
+  --w-sub: #7e907f;
+  --w-card: rgba(255, 255, 255, 0.4);
+  --w-border: rgba(110, 145, 120, 0.2);
+  --w-rule: rgba(110, 145, 120, 0.18);
+  --w-thought: #1f5fa8;
+  --w-accent: #3a7bd5;
+}
+
+/* 暗色主题：跟随阅读夜间模式自动生效 */
+html:not(.wr-day) #wr-drawer {
+  --w-bg: #1b1c1d;
+  --w-fg: #dcdcdc;
+  --w-sub: #868d92;
+  --w-card: rgba(255, 255, 255, 0.05);
+  --w-border: rgba(255, 255, 255, 0.09);
+  --w-rule: rgba(255, 255, 255, 0.08);
+  --w-thought: #8fb6ff;
+  --w-accent: #3a7bd5;
+}
+
+html:not(.wr-reading) #wr-drawer {
+  display: none;
+}
+
+/* 合上时贴在右侧的那道竖线 */
+#wr-drawer .wr-handle {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  width: 22px;
+  height: 132px;
+  transform: translate(0, -50%);
+  transition: right 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: 4px;
+}
+
+#wr-drawer .wr-handle::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(110, 135, 145, 0.55);
+}
+
+#wr-drawer.wr-open .wr-handle {
+  right: var(--wr-drawer-w, 340px);
+}
+
+#wr-drawer .wr-tri {
+  width: 0;
+  height: 0;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-left: 7px solid #5b6b70;
+  transition: transform 0.25s ease;
+}
+
+#wr-drawer.wr-open .wr-tri {
+  transform: rotate(180deg);
+}
+
+/* 抽屉面板 */
+#wr-drawer .wr-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  height: 100%;
+  width: var(--wr-drawer-w, 340px);
+  transform: translateX(100%);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  flex-direction: column;
+  background: var(--w-bg);
+  border-left: 1px solid var(--w-border);
+  box-shadow: -8px 0 26px rgba(0, 0, 0, 0.14);
+  color: var(--w-fg);
+  overflow: hidden;
+}
+
+#wr-drawer.wr-open .wr-panel {
+  transform: translateX(0);
+}
+
+/* 拖动左边缘调宽 */
+#wr-drawer .wr-resizer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 2;
+}
+
+#wr-drawer .wr-resizer:hover {
+  background: rgba(70, 120, 190, 0.16);
+}
+
+#wr-drawer .wr-head {
+  position: relative;
+  padding: 16px 16px 10px;
+  border-bottom: 1px solid var(--w-border);
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#wr-drawer .wr-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+#wr-drawer .wr-book {
+  font-size: 11.5px;
+  color: var(--w-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 56px;
+}
+
+#wr-drawer .wr-theme-btn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 3px 9px;
+  font-size: 11px;
+  color: var(--w-sub);
+  background: transparent;
+  border: 1px solid var(--w-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+#wr-drawer .wr-theme-btn:hover {
+  color: var(--w-fg);
+  border-color: var(--w-sub);
+}
+
+#wr-drawer .wr-list {
+  position: relative;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  /* 横格只铺在笔记区。每个行盒固定 36px，横线向下偏移 3px：
+     线条位于本行文字底部之后、下一行字形顶部之前，滚动时也保持同一节奏。 */
+  padding: 36px 20px;
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent 35px,
+    var(--w-rule) 35px,
+    var(--w-rule) 36px
+  );
+  background-size: 100% 36px;
+  background-position: 0 3px;
+  background-attachment: local;
+}
+
+#wr-drawer .wr-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+#wr-drawer .wr-list::-webkit-scrollbar-thumb {
+  background: var(--w-border);
+  border-radius: 4px;
+}
+
+#wr-drawer .wr-empty {
+  color: var(--w-sub);
+  font-size: 12.5px;
+  line-height: 1.9;
+  padding: 26px 8px;
+  text-align: center;
+}
+
+#wr-drawer .wr-note {
+  position: relative;
+  padding: 0;
+  /* 每条笔记之间空一格横格，读起来更透气 */
+  margin-bottom: 36px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+}
+
+/* 摘抄：用系统无衬线字体，小字号下渲染更细腻（黑体/宋体在 Windows 上颗粒感重） */
+#wr-drawer .wr-note-text {
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 14px;
+  line-height: 36px;
+  color: var(--w-fg);
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+#wr-drawer .wr-note-ch {
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 11.5px;
+  color: var(--w-sub);
+  margin-left: 2px;
+  white-space: nowrap;
+  /* 小字号章节名使用自身行高，避免把父级行盒撑出小数像素 */
+  line-height: 1;
+}
+
+/* 感想：蓝色小字，在摘抄下面一行横格内提示可输入 */
+#wr-drawer .wr-note-thought {
+  display: block;
+  width: 100%;
+  margin-top: 0;
+  padding: 0;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 13px;
+  line-height: 36px;
+  color: var(--w-thought);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  resize: none;
+  outline: none;
+  overflow: hidden;
+  min-height: 36px;
+  height: 36px;
+}
+
+/* 删除叉号：跟随摘抄文本流，出现在最后一行末尾。
+   平时透明，鼠标移到本条笔记时淡入；只占 36px 行高内的右侧小空间。 */
+#wr-drawer .wr-note-delete {
+  display: inline-block;
+  vertical-align: baseline;
+  margin-left: 4px;
+  margin-bottom: -2px;
+  padding: 0;
+  width: 14px;
+  height: 14px;
+  line-height: 14px;
+  font-size: 13px;
+  font-family: -apple-system, "Segoe UI", sans-serif;
+  color: var(--w-sub);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, color 0.15s ease;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+#wr-drawer .wr-note:hover .wr-note-delete,
+#wr-drawer .wr-note:focus-within .wr-note-delete {
+  opacity: 0.7;
+  pointer-events: auto;
+}
+
+#wr-drawer .wr-note-delete:hover {
+  opacity: 1;
+  color: #c04747;
+}
+
+#wr-drawer .wr-note-thought::placeholder {
+  color: var(--w-sub);
+  opacity: 0.6;
+  font-style: italic;
+}
+
+#wr-drawer .wr-note-thought:focus {
+  border: none;
+  outline: none;
+}
+
+#wr-drawer .wr-foot {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--w-border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#wr-drawer .wr-export {
+  flex: 0 0 auto;
+  padding: 8px 16px;
+  font-size: 12.5px;
+  color: #fff;
+  background: var(--w-accent);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+#wr-drawer .wr-export:hover {
+  filter: brightness(1.08);
+}
+
+#wr-drawer .wr-export:active {
+  transform: translateY(1px);
+}
+
+#wr-drawer .wr-tip {
+  font-size: 11.5px;
+  color: var(--w-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

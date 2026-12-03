@@ -1,5 +1,5 @@
 // 主进程：创建窗口、加载网页版、注入样式与脚本、注册快捷键
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -16,6 +16,8 @@ if (!app.isPackaged) {
 // 改用 CPU 软件渲染：阅读页面对性能要求不高，反而更稳定流畅。
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('disable-features', 'Vulkan');
+// 网页缓存限制为 64MB，避免长期使用后数据目录无限膨胀。
+app.commandLine.appendSwitch('disk-cache-size', String(64 * 1024 * 1024));
 
 // 数据目录：打包后在 exe 同级目录建 data 文件夹，登录态与缓存都放里面；
 // 开发时仍然放项目内的 .userdata。
@@ -51,6 +53,78 @@ try {
 
 app.setPath('userData', DATA_DIR);
 
+// ---------------- 读书笔记存储 ----------------
+// 每本书一个 JSON，放在 data/notes 下；随程序目录走，便携/安装都能跟着迁移。
+const NOTES_DIR = path.join(DATA_DIR, 'notes');
+
+function safeBookId(id) {
+  return String(id || '').replace(/[^\w-]/g, '').slice(0, 64) || 'unknown';
+}
+
+function notesFile(bookId) {
+  return path.join(NOTES_DIR, safeBookId(bookId) + '.json');
+}
+
+function readNotes(bookId) {
+  try {
+    const raw = fs.readFileSync(notesFile(bookId), 'utf8');
+    const d = JSON.parse(raw);
+    return {
+      bookId: safeBookId(bookId),
+      bookTitle: String(d.bookTitle || ''),
+      notes: Array.isArray(d.notes) ? d.notes : [],
+      deletedIds: Array.isArray(d.deletedIds) ? d.deletedIds.map(String) : [],
+    };
+  } catch {
+    return { bookId: safeBookId(bookId), bookTitle: '', notes: [] };
+  }
+}
+
+function writeNotes(bookId, data) {
+  fs.mkdirSync(NOTES_DIR, { recursive: true });
+  const out = {
+    bookId: safeBookId(bookId),
+    bookTitle: String((data && data.bookTitle) || ''),
+    notes: Array.isArray(data && data.notes) ? data.notes : [],
+    deletedIds: Array.isArray(data && data.deletedIds) ? data.deletedIds.map(String) : [],
+  };
+  fs.writeFileSync(notesFile(bookId), JSON.stringify(out, null, 2), 'utf8');
+  return true;
+}
+
+ipcMain.handle('wr-notes-load', (event, bookId) => readNotes(bookId));
+
+ipcMain.handle('wr-notes-save', (event, bookId, data) => {
+  try {
+    return writeNotes(bookId, data || {});
+  } catch {
+    return false;
+  }
+});
+
+// 导出 Markdown：弹系统保存框，默认存到「文档」目录
+ipcMain.handle('wr-notes-export', async (event, payload) => {
+  const bookTitle = String((payload && payload.bookTitle) || '读书笔记');
+  const content = String((payload && payload.content) || '');
+  const owner = BrowserWindow.fromWebContents(event.sender) || win;
+
+  const safeName = bookTitle.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || '读书笔记';
+  const defaultPath = path.join(app.getPath('documents'), safeName + '-读书笔记.md');
+
+  try {
+    const res = await dialog.showSaveDialog(owner, {
+      title: '导出读书笔记',
+      defaultPath,
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    if (res.canceled || !res.filePath) return { canceled: true };
+    fs.writeFileSync(res.filePath, content, 'utf8');
+    return { ok: true, filePath: res.filePath };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
 // 启动直接进书架；已登录且有在读的书时，由注入脚本自动打开上次阅读
 const START_URL = 'https://weread.qq.com/web/shelf';
 
@@ -66,12 +140,12 @@ function readInject(file) {
   return fs.readFileSync(path.join(__dirname, 'inject', file), 'utf8');
 }
 
-// 把 style.css 和 script.js 注入当前页面
+// 把 style.css、notes.css 和 script.js、notes.js 注入当前页面
 function inject() {
   if (!win || win.isDestroyed()) return;
 
-  const css = readInject('style.css');
-  const js = readInject('script.js');
+  const css = readInject('style.css') + '\n' + readInject('notes.css');
+  const js = readInject('script.js') + '\n;\n' + readInject('notes.js');
 
   win.webContents
     .executeJavaScript(
@@ -106,29 +180,51 @@ function togglePill() {
     .catch(() => {});
 }
 
+// 锁定窗口尺寸：阅读页与书架页统一为同一大小；最大化/全屏时不强制。
+const LOCKED_CONTENT_W = 1100;
+const LOCKED_CONTENT_H = 700;
+function applyLockedSize() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMaximized() || win.isFullScreen()) return;
+  try {
+    win.setContentSize(LOCKED_CONTENT_W, LOCKED_CONTENT_H);
+  } catch {}
+}
+
 function createWindow() {
   win = new BrowserWindow({
-    width: 1280,
-    height: 860,
-    minWidth: 900,
-    minHeight: 600,
-    title: '阅读器',
-    backgroundColor: '#111111',
+    width: 1130,
+    height: 740,
+    minWidth: 1000,
+    minHeight: 680,
+    title: 'WeReadbyShaw',
+    frame: true,
+    resizable: false,
+    maximizable: true,
+    backgroundColor: '#ffffff',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      spellcheck: false,
     },
   });
 
   win.webContents.setUserAgent(UA);
   win.loadURL(START_URL);
 
-  // 单页应用切换路由不会触发 did-finish-load，所以两个事件都要挂
-  win.webContents.on('did-finish-load', inject);
-  win.webContents.on('did-navigate-in-page', inject);
+  // 单页应用切换路由不会触发 did-finish-load，所以两个事件都要挂。
+  // 每次加载/路由切换后把窗口尺寸锁到统一大小（阅读页与书架页一致）。
+  win.webContents.on('did-finish-load', () => {
+    inject();
+    applyLockedSize();
+  });
+  win.webContents.on('did-navigate-in-page', () => {
+    inject();
+    applyLockedSize();
+  });
 
   // 站外链接交给系统浏览器，避免应用被跳走
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -142,6 +238,8 @@ function createWindow() {
   win.on('closed', () => {
     win = null;
   });
+
+
 }
 
 // 菜单栏默认隐藏，但快捷键依然生效

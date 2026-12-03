@@ -39,17 +39,8 @@
   const isReading = () =>
     !!document.querySelector('.readerChapterContent') || /\/reader/.test(location.href);
 
-  // 用 requestAnimationFrame 的间隔近似判断窗口是否被遮挡 / 最小化：
-  // Chromium 会节流被完全遮住或最小化窗口的渲染，帧间隔会明显变大。
-  let lastFrame = performance.now();
-  let frameGap = 0;
-  function beat() {
-    const now = performance.now();
-    frameGap = now - lastFrame;
-    lastFrame = now;
-    requestAnimationFrame(beat);
-  }
-  requestAnimationFrame(beat);
+  // Chromium 在窗口最小化或隐藏时会把页面标为 hidden，直接据此暂停计时，
+  // 不再运行常驻 requestAnimationFrame 循环，降低空闲 CPU 占用。
 
   // ---------------- 章节进度 ----------------
   let scrollEl = null;
@@ -85,13 +76,12 @@
     return s || location.pathname + location.hash;
   }
 
-  // ---------------- 每帧判断是否计入 ----------------
+  // ---------------- 每秒判断是否计入 ----------------
   let counting = false;
 
   function tick() {
     const now = Date.now();
-    counting =
-      isReading() && frameGap < 1500 && document.visibilityState === 'visible';
+    counting = isReading() && document.visibilityState === 'visible';
 
     if (counting) {
       seconds += 1;
@@ -197,34 +187,6 @@
     render();
   });
 
-  // ---------------- 日间模式检测 ----------------
-  function parseColor(value) {
-    const m = String(value || '').match(/\d+(\.\d+)?/g);
-    if (!m || m.length < 3) return null;
-    return m.slice(0, 3).map(Number);
-  }
-
-  function luminance([r, g, b]) {
-    return 0.299 * r + 0.587 * g + 0.114 * b;
-  }
-
-  // 元素自身背景亮度；完全透明返回 null（说明要看更外层的容器）
-  function bgLuminance(el) {
-    const bg = getComputedStyle(el).backgroundColor;
-    const rgb = parseColor(bg);
-    if (!rgb) return null;
-    if (/\d+(\.\d+)?\s*\)$/.test(bg) && String(bg).includes('rgba') && Number(bg.split(',').pop().replace(')', '')) === 0) {
-      return null;
-    }
-    return luminance(rgb);
-  }
-
-  // 文字亮度：夜间模式一定是浅色字，日间是深色字，这个信号比背景更可靠
-  function textLuminance(el) {
-    const rgb = parseColor(getComputedStyle(el).color);
-    return rgb ? luminance(rgb) : null;
-  }
-
   // ---------------- 启动路由与首页精简 ----------------
 
   const HOME_TITLE_TEXTS = ['猜你喜欢', '榜单', '分类', '推荐', '排行榜', '热门推荐'];
@@ -329,70 +291,10 @@
     btn.click();
   }
 
-  // ---------------- 主题 ----------------
-
-  function syncTheme() {
-    const root = document.documentElement;
-    const chapter = document.querySelector('.readerChapterContent');
-    let isDay = false;
-
-    // 护眼配色只在阅读页生效，主页和书架保持官方原色
-    if (chapter) {
-      // 测量前先摘掉自己加的类，否则读到的永远是上次染的绿色，切夜间也回不去
-      const hadClass = root.classList.contains('wr-day');
-      if (hadClass) root.classList.remove('wr-day');
-
-      // 微信读书夜间模式改的是文字颜色，底色往往还是白的，
-      // 所以「深色字 + 浅色底」同时成立才判定为日间。
-      const fg = textLuminance(chapter);
-      let bg = null;
-      for (let el = chapter; el && bg === null; el = el.parentElement) {
-        bg = bgLuminance(el);
-      }
-
-      const darkText = fg !== null && fg < 128;
-      const lightBg = bg === null || bg > 190;
-      isDay = darkText && lightBg;
-
-      if (isDay) root.classList.add('wr-day');
-    } else {
-      root.classList.remove('wr-day');
-    }
-
-    fixWhiteFrames(isDay);
-
-    // 页面切换路由时 React 可能把挂件清掉，这里补挂回去
+  // 页面切换路由时 React 可能把挂件清掉，这里补挂回去。
+  // 日间 / 夜间判断统一由 notes.js 的背景同步逻辑负责。
+  function ensureClock() {
     if (!document.body.contains(clock)) document.body.appendChild(clock);
-  }
-
-  // 微信读书阅读页外面有一层铺满屏幕的白色容器，导致正文四周出现白框。
-  // 这里动态找出「占屏幕一半以上 + 接近纯白」的元素，统一染成页面底色。
-  function fixWhiteFrames(isDay) {
-    const marked = document.querySelectorAll('.wr-fix-bg');
-
-    if (!isDay) {
-      marked.forEach((el) => el.classList.remove('wr-fix-bg'));
-      return;
-    }
-
-    const viewport = innerWidth * innerHeight;
-    for (const el of document.querySelectorAll('body *')) {
-      if (el.classList.contains('readerChapterContent')) continue;
-      if (el.classList.contains('wr-fix-bg')) continue;
-
-      const r = el.getBoundingClientRect();
-      if (r.width * r.height < viewport * 0.5) continue;
-
-      const bg = getComputedStyle(el).backgroundColor;
-      const m = bg.match(/\d+(\.\d+)?/g);
-      if (!m || m.length < 3) continue;
-      if (m.length > 3 && Number(m[3]) === 0) continue; // 全透明
-
-      const [r0, g0, b0] = m.slice(0, 3).map(Number);
-      if (0.299 * r0 + 0.587 * g0 + 0.114 * b0 > 235) {
-        el.classList.add('wr-fix-bg');
-      }
-    }
   }
 
   // 未登录时，页面主体是空的；自动点开登录按钮，直接弹出扫码框
@@ -407,13 +309,13 @@
     btn.click();
   }
 
-  syncTheme();
+  ensureClock();
   hideHomeExtras();
   rememberReader();
   tryAutoOpenBook();
   tryAutoLogin();
   setInterval(() => {
-    syncTheme();
+    ensureClock();
     hideHomeExtras();
     rememberReader();
     tryAutoOpenBook();
@@ -428,17 +330,4 @@
     if (document.visibilityState === 'hidden') saveSeconds();
   });
 
-  // 调试用：在控制台执行 __wrDebug() 可查看计时条件
-  window.__wrDebug = () => ({
-    href: location.href,
-    reading: isReading(),
-    frameGap: Math.round(frameGap),
-    visibility: document.visibilityState,
-    counting,
-    seconds,
-    charsTotal,
-    progress: Number(progress.toFixed(3)),
-    chapterKey,
-    mode,
-  });
 })();

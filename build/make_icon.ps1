@@ -42,7 +42,7 @@ $crop = $bmp.Clone($cropRect, $bmp.PixelFormat)
 $side = [Math]::Max($cw, $ch)
 $canvas = New-Object System.Drawing.Bitmap $side, $side, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $gfx = [System.Drawing.Graphics]::FromImage($canvas)
-$gfx.Clear([System.Drawing.Color]::White)
+$gfx.Clear([System.Drawing.Color]::Transparent)
 $gfx.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
 $gfx.DrawImage($crop, [int](($side - $cw) / 2), [int](($side - $ch) / 2), $cw, $ch)
 $gfx.Dispose()

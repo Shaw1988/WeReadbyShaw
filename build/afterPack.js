@@ -34,16 +34,18 @@ module.exports = async function afterPack(context) {
   // 这里用 rcedit 直接改 exe 资源
   const exePath = path.join(dir, `${context.packager.appInfo.productFilename}.exe`);
   if (fs.existsSync(exePath)) {
+    const { version, productName, productFilename } = context.packager.appInfo;
+    const fileVersion = version.split('.').concat(['0', '0', '0']).slice(0, 4).join('.');
     await rcedit(exePath, {
       icon: path.join(__dirname, 'icon.ico'),
-      'file-version': '0.1.2.0',
-      'product-version': '0.1.2.0',
+      'file-version': fileVersion,
+      'product-version': fileVersion,
       'version-string': {
-        ProductName: '微信读书桌面版',
-        FileDescription: '微信读书桌面版',
-        CompanyName: '个人项目',
+        ProductName: productName,
+        FileDescription: productName,
+        CompanyName: 'byShaw',
         LegalCopyright: '仅供个人学习使用',
-        OriginalFilename: 'WereadDesktop.exe',
+        OriginalFilename: `${productFilename}.exe`,
       },
     });
   }

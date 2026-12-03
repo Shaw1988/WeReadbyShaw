@@ -1,13 +1,13 @@
 {
   "name": "weread-desktop",
-  "version": "0.1.2",
+  "version": "0.5.0",
   "private": true,
-  "description": "微信读书网页版桌面壳",
+  "description": "WeReadbyShaw",
   "license": "MIT",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable"
+    "dist": "electron-builder --win nsis --publish never"
   },
   "devDependencies": {
     "electron": "^38.8.6",
@@ -16,7 +16,7 @@
   },
   "build": {
     "appId": "com.local.wereaddesktop",
-    "productName": "WereadDesktop",
+    "productName": "WeReadbyShaw",
     "directories": {
       "output": "release"
     },
@@ -25,6 +25,10 @@
       "package.json"
     ],
     "asar": true,
+    "compression": "maximum",
+    "npmRebuild": false,
+    "removePackageScripts": true,
+    "removePackageKeywords": true,
     "afterPack": "build/afterPack.js",
     "electronLanguages": [
       "zh-CN",
@@ -34,11 +38,18 @@
       "icon": "build/icon.ico",
       "signAndEditExecutable": false,
       "target": [
-        "portable"
+        "nsis"
       ]
     },
-    "portable": {
-      "artifactName": "WereadDesktop-${version}.exe"
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "WeReadbyShaw",
+      "artifactName": "WeReadbyShaw-Setup-${version}.exe"
     }
   }
 }

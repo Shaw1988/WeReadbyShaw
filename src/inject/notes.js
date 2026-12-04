@@ -235,6 +235,8 @@
       localStorage.setItem('wr_theme', theme);
     } catch {}
     applyTheme();
+    // 主题联动整页配色：阅读中立即刷新正文背景/字色，不等 2 秒轮询
+    if (root.classList.contains('wr-reading')) syncPageBg();
   });
 
   let resizing = false;
@@ -885,11 +887,16 @@
     }
   }
 
-  // 日间模式护眼色：整页铺成纸张绿。
+  // 日间模式整页配色，随抽屉主题联动：
+  //   纸质 → 米白纸底 + 深褐字（参考 Mac 版截图）
+  //   护眼 → 纸张绿底，正文保持原生深色
   // 用内联样式而不是全局 !important 规则，切到夜间（正文字变浅）时能立刻撤掉，
   // 不会像旧版那样压住微信读书原生的深色背景。
   const EYE_PAGE_BG = '#cce8cf';
-  let eyeToneOn = false;
+  const PAPER_PAGE_BG = '#f7f1e3';
+  const PAPER_TEXT = '#4a4038'; // 深褐
+  const PAPER_TITLE = '#8b7a64'; // 章节标题：比正文浅一档的棕褐
+  let pageToneOn = false;
 
   function isDayPaper() {
     const cc = document.querySelector('.readerChapterContent');
@@ -900,16 +907,59 @@
     return 0.299 * r + 0.587 * g + 0.114 * b < 128;
   }
 
-  function applyEyeTone(on) {
+  // 章节标题自带蓝色主题色，纸质主题下一并压成棕褐。
+  // 标题在正文容器内外都可能出现，全文档查，排除抽屉自己的元素。
+  function chapterTitleEls() {
+    return Array.from(document.querySelectorAll('.chapterTitle, [class*="chapterTitle"]')).filter(
+      (el) => !el.closest('#wr-drawer')
+    );
+  }
+
+  // 双页 canvas 渲染的标题颜色来自 preRenderContainer 里的 <style>
+  // （.firstTitle/.secondTitle/.thirdTitle 写死 #255173 蓝色，canvas 画页时采样它）。
+  // 纸质主题下替换成棕褐；护眼/夜间恢复原蓝。改完派发 resize 让 canvas 重绘。
+  function patchPreRenderTitle(day) {
+    const paper = day && theme === 'paper';
+    let changed = false;
+    document.querySelectorAll('.preRenderContainer style').forEach((s) => {
+      const t = s.textContent || '';
+      if (paper && /#255173/i.test(t)) {
+        s.textContent = t.replace(/#255173/gi, PAPER_TITLE);
+        changed = true;
+      } else if (!paper && t.toLowerCase().includes(PAPER_TITLE)) {
+        s.textContent = t.replace(new RegExp(PAPER_TITLE, 'gi'), '#255173');
+        changed = true;
+      }
+    });
+    if (changed) window.dispatchEvent(new Event('resize'));
+  }
+
+  function applyPageTone(on) {
     const cc = document.querySelector('.readerChapterContent');
+    const titles = chapterTitleEls();
     if (on) {
-      if (cc) setInlineImportant(cc, 'background-color', EYE_PAGE_BG);
-      setInlineImportant(document.body, 'background-color', EYE_PAGE_BG);
-      eyeToneOn = true;
-    } else if (eyeToneOn) {
-      if (cc) cc.style.removeProperty('background-color');
+      const paper = theme === 'paper';
+      const bg = paper ? PAPER_PAGE_BG : EYE_PAGE_BG;
+      if (cc) {
+        setInlineImportant(cc, 'background-color', bg);
+        // 纸质主题：正文容器文字统一深褐（子元素无独立色的会跟着继承）
+        if (paper) setInlineImportant(cc, 'color', PAPER_TEXT);
+        else cc.style.removeProperty('color');
+      }
+      for (const el of titles) {
+        if (paper) setInlineImportant(el, 'color', PAPER_TITLE);
+        else el.style.removeProperty('color');
+      }
+      setInlineImportant(document.body, 'background-color', bg);
+      pageToneOn = true;
+    } else if (pageToneOn) {
+      if (cc) {
+        cc.style.removeProperty('background-color');
+        cc.style.removeProperty('color');
+      }
+      for (const el of titles) el.style.removeProperty('color');
       document.body.style.removeProperty('background-color');
-      eyeToneOn = false;
+      pageToneOn = false;
     }
   }
 
@@ -919,11 +969,12 @@
     const cc = document.querySelector('.readerChapterContent');
     if (!cc) return false;
 
-    // 日间：正文和整页都刷成护眼绿色；夜间：撤销覆盖，恢复原生深色。
+    // 日间：正文和整页按当前抽屉主题铺色；夜间：撤销覆盖，恢复原生深色。
     // wr-day 同时驱动抽屉主题，统一在这里维护，避免两个定时器互相抢状态。
     const day = isDayPaper();
     root.classList.toggle('wr-day', day);
-    applyEyeTone(day);
+    applyPageTone(day);
+    patchPreRenderTitle(day);
 
     const bg = getComputedStyle(cc).backgroundColor;
     if (!bg || bg === 'rgba(0, 0, 0, 0)') return false;
@@ -941,7 +992,7 @@
   function clearPageBg() {
     lastPageBg = '';
     root.style.removeProperty('--wr-page-bg');
-    applyEyeTone(false);
+    applyPageTone(false);
     clearFrameBg();
   }
 
@@ -968,10 +1019,53 @@
       if (!root.classList.contains('wr-reading')) return;
       assertFillLayout();
       syncPageBg();
+      updateSplitLine();
     });
     for (const el of targets) {
       bgObserver.observe(el, { attributes: true, attributeFilter: ['style', 'class'] });
     }
+  }
+
+  // ---------------- 双栏书脊中缝 ----------------
+  // 双栏阅读时在两页中间画一道书脊阴影，模拟纸质书翻开时的中缝。
+  // 渐变参数参考自公开的翻书效果实现（Novule hardcover flipbook 的 hc-spine，
+  // linear-gradient(90deg, 暗 -> 亮 -> 暗)，叠加页面内缘的柔和暗晕），
+  // 阴影只在浅色（day）时显示：深色背景上深咖阴影不可见，是刻意为之。
+  const spine = el('div');
+  spine.id = 'wr-spine';
+  document.body.appendChild(spine);
+
+  // 判断是否真的在双栏：canvas 双栏渲染下左右两页各是 .renderTargetPageInfo
+  // （每页宽约为容器一半）。注意不能匹配 [class*="renderTarget"]——
+  // 那会命中翻页按钮条 renderTarget_pager（宽度接近整行），导致误判单栏。
+  function isDoubleColumn() {
+    const pages = document.querySelectorAll('.renderTargetPageInfo');
+    if (pages.length < 2) return false;
+    const first = pages[0];
+    const r = first.getBoundingClientRect();
+    if (!r.width) return false;
+    // 单栏时 pageInfo 占满整行；双栏时约为 40%~50%
+    return r.width < window.innerWidth * 0.62;
+  }
+
+  // 书脊阴影的样式由 notes.css 承担；这里只负责定位到两页交界的 x 坐标并显示/隐藏。
+  // 双栏两页 .renderTargetPageInfo 左右并排：取左页右缘与右页左缘的中点，
+  // 比取容器几何中心更稳（右侧打开笔记抽屉时容器中心会偏移）。
+  function updateSplitLine() {
+    if (!root.classList.contains('wr-reading')) {
+      spine.style.display = 'none';
+      return;
+    }
+    if (!isDoubleColumn() || !root.classList.contains('wr-day')) {
+      spine.style.display = 'none';
+      return;
+    }
+    const pages = document.querySelectorAll('.renderTargetPageInfo');
+    const left = pages[0].getBoundingClientRect();
+    const right = pages[1].getBoundingClientRect();
+    const cx = Math.round((left.right + right.left) / 2);
+    spine.style.display = 'block';
+    spine.style.left = cx - 24 + 'px'; // 元素总宽 48px，居中于中缝
   }
 
   // ---------------- 状态同步 ----------------
@@ -998,6 +1092,7 @@
 
     // 单页应用切换路由时 React 可能清掉挂载点，补挂回去
     if (!document.body.contains(drawer)) document.body.appendChild(drawer);
+    if (!document.body.contains(spine)) document.body.appendChild(spine);
 
     applyTheme();
 
@@ -1008,6 +1103,7 @@
     // 正文横向撑满保持双栏；用正文纸张色铺满窗口，去掉四周异色底框
     assertFillLayout();
     syncPageBg();
+    updateSplitLine();
     ensureBgObserver();
 
     const key = urlBookId();
@@ -1026,4 +1122,18 @@
 
   sync();
   setInterval(sync, 2000);
+
+  // 窗口尺寸变化时立即重算布局与背景，不等 2 秒轮询；
+  // 否则拖窗口时书脊位置/纸张底色会停留在旧位置，看起来像「裂开」。
+  let resizeRaf = 0;
+  window.addEventListener('resize', () => {
+    if (resizeRaf) cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = 0;
+      if (!root.classList.contains('wr-reading')) return;
+      assertFillLayout();
+      syncPageBg();
+      updateSplitLine();
+    });
+  }, { passive: true });
 })();

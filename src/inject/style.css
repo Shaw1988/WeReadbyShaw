@@ -1,22 +1,31 @@
 /* ========== 阅读计时挂件 ========== */
 
+/* 贴住右下角两行显示：第一行「今天已阅读」，第二行「X分钟」。
+   只做时长统计，无悬浮提示、无点击交互。 */
 #wr-clock {
   position: fixed;
   right: 0;
   bottom: 0;
   z-index: 2147483647;
-  padding: 2px 6px;
-  border-radius: 3px 0 0 0;
+  padding: 3px 8px 4px;
+  border-radius: 4px 0 0 0;
   background: rgba(0, 0, 0, 0.25);
   color: rgba(125, 255, 155, 0.7);
-  font: 10px/1.4 "Consolas", "Courier New", ui-monospace, monospace;
+  font: 10px/1.5 "Consolas", "Courier New", ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.5px;
   opacity: 0.4;
   transition: opacity 0.18s ease;
-  cursor: pointer;
   user-select: none;
   white-space: nowrap;
+  text-align: center;
+}
+
+/* 第二行（分钟数）单独放大一号，数字更醒目 */
+#wr-clock .wr-clock-min {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 #wr-clock:hover {

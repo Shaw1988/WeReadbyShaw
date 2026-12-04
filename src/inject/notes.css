@@ -127,7 +127,48 @@ html.wr-reading .wr_canvasContainer {
   background-color: var(--wr-page-bg, #eef6ee) !important;
 }
 
-/* ---------------- 4. 读书笔记抽屉 ---------------- */
+/* ---------------- 4. 双栏书脊中缝 ---------------- */
+
+/* 两页中缝的书籍阴影：仅在浅色（wr-day）双栏阅读时由 JS 显示。
+   参数取自公开翻书效果实现（Novule hardcover flipbook hc-spine）：
+   中间一道亮脊 + 两侧对称暗晕，宽 60px，左右各 30px 渐出。
+   z-index 2147483000：低于正文层会被完全盖住看不见。 */
+/* 书脊中缝：仿实体书翻开时的沟槽——两侧页面向内弯出阴影，
+   中缝本身受光略亮。参考 Mac 版截图的柔和窄阴影：
+   总宽 48px，阴影在中心两侧 ±8px 处最重，向两端淡出。 */
+#wr-spine {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 48px;
+  z-index: 2147483000;
+  pointer-events: none;
+  display: none;
+  background: linear-gradient(
+    90deg,
+    rgba(90, 70, 50, 0) 0%,
+    rgba(90, 70, 50, 0.03) 26%,
+    rgba(90, 70, 50, 0.13) 42%,
+    rgba(90, 70, 50, 0.07) 50%,
+    rgba(90, 70, 50, 0.13) 58%,
+    rgba(90, 70, 50, 0.03) 74%,
+    rgba(90, 70, 50, 0) 100%
+  );
+}
+
+/* 中缝正中央一条极淡的受光线（2px，几乎不可见，只提示折痕位置） */
+#wr-spine::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.28);
+}
+
+/* ---------------- 5. 读书笔记抽屉 ---------------- */
 
 #wr-drawer,
 #wr-drawer * {

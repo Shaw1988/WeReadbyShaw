@@ -164,43 +164,41 @@ function inject() {
   win.webContents.executeJavaScript(js).catch(() => {});
 }
 
-function toggleFullScreen() {
-  if (win) win.setFullScreen(!win.isFullScreen());
-}
+// ---------------- 固定窗口尺寸 ----------------
+// 按用户 125% 缩放屏实测确定的固定尺寸（内容区 1080x753，外框 1094x791）：
+// 宽度 >= 1060 保证微信读书双栏；高度收在工作区内，不压任务栏。
+// 窗口不可调整大小（resizable: false），拖拽/最大化/全屏都被禁用，
+// 避免破坏双栏比例与布局。
+const LOCKED_CONTENT_W = 1080;
+const LOCKED_CONTENT_H = 753;
+// Windows 高 DPI（125%/150%）下 Electron 报告的 workArea 比实际可视区略大
+// （实测 1536x816 的报告值 vs 物理可用 991px≈793 DIP），贴底会压到任务栏。
+// 留 24 DIP 安全余量，保证翻页按钮条完整可见。
+const WORK_AREA_SAFETY = 24;
 
-function togglePill() {
-  if (!win) return;
-  win.webContents
-    .executeJavaScript(
-      `(() => {
-        const p = document.getElementById('wr-clock');
-        if (p) p.style.display = p.style.display === 'none' ? 'block' : 'none';
-      })()`
-    )
-    .catch(() => {});
-}
-
-// 锁定窗口尺寸：阅读页与书架页统一为同一大小；最大化/全屏时不强制。
-const LOCKED_CONTENT_W = 1100;
-const LOCKED_CONTENT_H = 700;
-function applyLockedSize() {
-  if (!win || win.isDestroyed()) return;
-  if (win.isMaximized() || win.isFullScreen()) return;
+// 屏幕太小（其他机器）时按工作区收缩固定尺寸，本机即原尺寸。
+function lockedContentSize() {
   try {
-    win.setContentSize(LOCKED_CONTENT_W, LOCKED_CONTENT_H);
-  } catch {}
+    const { workArea } = require('electron').screen.getPrimaryDisplay();
+    const w = Math.max(500, Math.min(LOCKED_CONTENT_W, workArea.width));
+    const h = Math.max(400, Math.min(LOCKED_CONTENT_H, workArea.height - WORK_AREA_SAFETY - 40));
+    return { w, h };
+  } catch {
+    return { w: LOCKED_CONTENT_W, h: LOCKED_CONTENT_H };
+  }
 }
 
 function createWindow() {
+  const { w, h } = lockedContentSize();
   win = new BrowserWindow({
-    width: 1130,
-    height: 740,
-    minWidth: 1000,
-    minHeight: 680,
+    width: w,
+    height: h,
+    useContentSize: true, // 关键：width/height 按内容区算，标题栏不占额度
     title: 'WeReadbyShaw',
     frame: true,
-    resizable: false,
-    maximizable: true,
+    resizable: false, // 固定窗口大小，不允许调整
+    maximizable: false,
+    fullscreenable: false,
     backgroundColor: '#ffffff',
     autoHideMenuBar: true,
     webPreferences: {
@@ -212,18 +210,27 @@ function createWindow() {
     },
   });
 
+  // 兜底：无论尺寸如何，把窗口整体收进工作区，绝不压任务栏
+  win.once('ready-to-show', () => {
+    try {
+      const { workArea } = require('electron').screen.getPrimaryDisplay();
+      const b = win.getBounds();
+      const waBottom = workArea.y + workArea.height - WORK_AREA_SAFETY;
+      if (b.y + b.height > waBottom) {
+        win.setBounds({ x: b.x, y: Math.max(workArea.y, waBottom - b.height), width: b.width, height: b.height });
+      }
+    } catch {}
+  });
+
   win.webContents.setUserAgent(UA);
   win.loadURL(START_URL);
 
   // 单页应用切换路由不会触发 did-finish-load，所以两个事件都要挂。
-  // 每次加载/路由切换后把窗口尺寸锁到统一大小（阅读页与书架页一致）。
   win.webContents.on('did-finish-load', () => {
     inject();
-    applyLockedSize();
   });
   win.webContents.on('did-navigate-in-page', () => {
     inject();
-    applyLockedSize();
   });
 
   // 站外链接交给系统浏览器，避免应用被跳走
@@ -238,8 +245,18 @@ function createWindow() {
   win.on('closed', () => {
     win = null;
   });
+}
 
-
+function togglePill() {
+  if (!win) return;
+  win.webContents
+    .executeJavaScript(
+      `(() => {
+        const p = document.getElementById('wr-clock');
+        if (p) p.style.display = p.style.display === 'none' ? 'block' : 'none';
+      })()`
+    )
+    .catch(() => {});
 }
 
 // 菜单栏默认隐藏，但快捷键依然生效
@@ -248,7 +265,6 @@ function buildMenu() {
     {
       label: '视图',
       submenu: [
-        { label: '沉浸模式（全屏）', accelerator: 'Control+Shift+H', click: toggleFullScreen },
         { label: '显示 / 隐藏 计时挂件', accelerator: 'Control+Shift+T', click: togglePill },
         { type: 'separator' },
         { label: '重新加载', accelerator: 'Control+R', role: 'reload' },

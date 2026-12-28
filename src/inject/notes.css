@@ -401,6 +401,12 @@ html:not(.wr-reading) #wr-drawer {
   word-break: break-word;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  /* 微信读书在 body 上设了 user-select:none 防止复制书页正文，
+     抽屉是 body 的子节点会继承这条限制，这里显式放开，
+     让书摘可以被选中、复制。 */
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
 }
 
 #wr-drawer .wr-note-ch {

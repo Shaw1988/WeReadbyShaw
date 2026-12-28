@@ -212,6 +212,22 @@
   drawer.appendChild(handle);
   document.body.appendChild(drawer);
 
+  // 微信读书在 document 上监听 selectstart / copy 并 preventDefault
+  // （还会往剪贴板写自己的标识），用来禁止选中、复制书页正文。
+  // 这条拦截会连带把抽屉里的书摘一起禁掉。
+  // 在 window 的捕获阶段先截住（window 比 document 更早拿到事件）：
+  // 目标在抽屉内就停止传播，页面那边的拦截器收不到事件，
+  // 浏览器对抽屉内文字的默认选择与复制行为就能正常进行。
+  for (const type of ['selectstart', 'copy', 'cut']) {
+    window.addEventListener(
+      type,
+      (e) => {
+        if (drawer.contains(e.target)) e.stopPropagation();
+      },
+      true
+    );
+  }
+
   // ---------------- 抽屉主题（纸质 / 护眼；夜间自动暗色） ----------------
   let theme = 'paper';
   try {
@@ -277,12 +293,26 @@
     clearTimeout(autoCloseTimer);
   }
 
+  // 抽屉里存在非空选区时，说明用户正在选中书摘准备复制，
+  // 此时不能被自动收起逻辑打断（选到面板外会触发 mouseleave）。
+  function hasDrawerSelection() {
+    const sel = document.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
+    const node = sel.getRangeAt(0).commonAncestorContainer;
+    const elNode = node && node.nodeType === 1 ? node : node && node.parentElement;
+    return !!elNode && drawer.contains(elNode);
+  }
+
   // 自动打开后，若一段时间没有操作就合上；鼠标停在抽屉里则顺延
   function scheduleAutoClose(ms) {
     clearTimeout(autoCloseTimer);
     autoCloseTimer = setTimeout(() => {
       // 输入框获得焦点时不关闭（防止拼音输入法候选词窗口覆盖导致 :hover 失效）
       if (panel.contains(document.activeElement)) {
+        scheduleAutoClose(3000);
+        return;
+      }
+      if (hasDrawerSelection()) {
         scheduleAutoClose(3000);
         return;
       }
@@ -307,6 +337,8 @@
     clearTimeout(hoverCloseTimer);
     // 输入框获得焦点时不关闭
     if (panel.contains(document.activeElement)) return;
+    // 正在选中书摘时不关闭，否则拖到面板外选区就被打断
+    if (hasDrawerSelection()) return;
     hoverCloseTimer = setTimeout(closeDrawer, 450);
   });
 
